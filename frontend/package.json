@@ -1,0 +1,35 @@
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "preview": "vite preview --configLoader runner",
+    "build": "tsc -b && vite build --configLoader runner && node scripts/check-client-bundle.mjs",
+    "typecheck": "tsc -b --pretty",
+    "test": "vitest run src --configLoader runner",
+    "lint": "eslint src e2e playwright.config.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "pusher-js": "^8.6.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^5.0.4",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^7.1.7"
+  }
+}

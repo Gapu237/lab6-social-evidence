@@ -1,0 +1,25 @@
+{
+  "name": "lab6-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b --clean && tsc -b",
+    "typecheck": "tsc --noEmit -p tsconfig.tests.json",
+    "test": "npm run build && vitest run src/__tests__",
+    "qa": "node dist/qa-cli.js",
+    "check:secrets": "node dist/scan-cli.js",
+    "lint": "eslint src --config ../eslint.config.mjs",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.5.2",
+    "typescript": "~5.9.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,37 @@
+name: Lab 6 verification
+
+on:
+  push:
+    branches: [main, sprint-1, sprint-2, sprint-3]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+      AUTH_TEST_MODE: isolated
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e --workspace frontend
+      - name: Verify MCP stdio protocol and audit tools
+        run: npm run mcp:test
+      - name: Scan workspace for secret exposure
+        run: npm run mcp:build && npm run check:secrets
+      - name: Audit dependency vulnerabilities
+        run: npm audit --omit=dev
