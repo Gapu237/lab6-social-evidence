@@ -2,9 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { createRoot } from 'react-dom/client';
 import Pusher from 'pusher-js';
 import { z } from 'zod';
-import { authenticate, credentialsSchema, getFirebaseIdToken, isFirebaseConfigured, observeAuth, type AuthUser } from './auth';
+import { authenticate, credentialsSchema, isFirebaseConfigured, observeAuth, type AuthUser } from './auth';
 import { prependUnique } from './socialFeed';
-import { uploadBinary } from './upload';
 import './style.css';
 
 type Post = { _id: string; author: string; time: string; body: string; kind: 'story' | 'evidence'; likes: number; verified: boolean; synthetic: boolean; image?: string };
@@ -29,12 +28,10 @@ function usePusherDelta(initial: Post[]) {
     channel.bind('post-created', receive);
     return () => { channel.unbind('post-created', receive); client.unsubscribe(import.meta.env.VITE_PUSHER_CHANNEL || 'social-evidence'); client.disconnect(); };
   }, [applyDelta]);
-  const replacePosts = useCallback((incoming: Post[]) => setPosts((current) => incoming.reduce<Post[]>((next, post) => prependUnique(next, post), current.filter((post) => post.synthetic))), []);
-  return { posts, applyDelta, replacePosts };
+  return { posts, applyDelta };
 }
 
 const serverPostSchema = z.object({ _id: z.string().min(1), mediaUrl: z.string().url(), caption: z.string(), contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']), mediaSize: z.number().int().positive().max(5 * 1024 * 1024), createdAt: z.string().datetime() });
-const serverPostsSchema = z.object({ items: z.array(serverPostSchema) });
 
 function AuthDialog({ mode, onClose, onAuth }: { mode: 'login' | 'register'; onClose: () => void; onAuth: (user: SessionUser) => void }) {
   const titleId = useId(); const emailId = useId(); const passwordId = useId(); const dialog = useRef<HTMLDialogElement>(null);
@@ -66,8 +63,8 @@ function AuthDialog({ mode, onClose, onAuth }: { mode: 'login' | 'register'; onC
 
 function StoriesStrip() { return <section className="stories" aria-label="Community stories"><h2>Stories</h2><div className="story-list">{['Community', 'Updates', 'Resources', 'About'].map((label, i) => <button className="story" key={label} type="button" aria-label={`${label}, synthetic demo story`}><span className={`story-icon color-${i}`}>{label[0]}</span><span>{label}</span><small>DEMO</small></button>)}</div></section>; }
 
-function ImageUpload({ apiUrl, user, onDemoPost, onRemotePost }: { apiUrl: string; user: SessionUser | null; onDemoPost: (caption: string, file?: File) => void; onRemotePost: (post: Post) => void }) {
-  const labelId = useId(); const fileId = useId(); const [text, setText] = useState(''); const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState(''); const [progress, setProgress] = useState(0); const [uploading, setUploading] = useState(false); const [error, setError] = useState(''); const [info, setInfo] = useState(''); const xhrRef = useRef<XMLHttpRequest | null>(null); const previewRef = useRef('');
+function EvidenceUploadForm({ onDemoPost }: { onDemoPost: (caption: string, file?: File) => void }) {
+  const labelId = useId(); const fileId = useId(); const [text, setText] = useState(''); const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState(''); const [error, setError] = useState(''); const [info, setInfo] = useState(''); const previewRef = useRef('');
   useEffect(() => () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current); }, []);
   const clearPreview = () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current); previewRef.current = ''; setPreview(''); };
   const chooseFile = (candidate: File | undefined) => {
@@ -77,36 +74,18 @@ function ImageUpload({ apiUrl, user, onDemoPost, onRemotePost }: { apiUrl: strin
     if (candidate.size < 1 || candidate.size > 5 * 1024 * 1024) { setError('Images must be 5 MB or smaller.'); return; }
     const url = URL.createObjectURL(candidate); previewRef.current = url; setPreview(url); setFile(candidate);
   };
-  const uploadFile = (url: string, headers: Record<string, string>, binary: File) => new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest(); xhrRef.current = xhr;
-    uploadBinary(url, headers, binary, setProgress, () => xhr).then(resolve, reject);
-  });
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(''); setInfo('');
     const form = event.currentTarget;
     const values = new FormData(form); const caption = String(values.get('body') ?? '').trim(); if (!caption) return;
-    if (!isFirebaseConfigured) { onDemoPost(caption, file ?? undefined); setText(''); setFile(null); clearPreview(); form.reset(); setInfo('Synthetic demo post added in this session. It has not been uploaded or verified.'); return; }
-    if (!user || user.uid === 'local-demo' || !file) { setError(!user || user.uid === 'local-demo' ? 'Sign in with Firebase before uploading a post.' : 'Select an image before publishing.'); return; }
-    setUploading(true); setProgress(0);
-    try {
-      const token = await getFirebaseIdToken(); if (!token) throw new Error('Your session expired. Sign in again.');
-      const signResponse = await fetch(`${apiUrl}/api/v2/media/sign`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ contentType: file.type, size: file.size }) });
-      const signData = await signResponse.json() as { error?: string; uploadUrl?: string; objectKey?: string; requiredHeaders?: Record<string, string> };
-      if (!signResponse.ok || !signData.uploadUrl || !signData.objectKey || !signData.requiredHeaders) throw new Error(signData.error ?? 'Could not prepare the image upload.');
-      await uploadFile(signData.uploadUrl, signData.requiredHeaders, file);
-      const postResponse = await fetch(`${apiUrl}/api/v2/posts`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ objectKey: signData.objectKey, caption }) });
-      const postData = await postResponse.json() as { error?: string; post?: { _id: string; mediaUrl: string; caption: string; contentType: 'image/jpeg' | 'image/png' | 'image/webp'; mediaSize: number; createdAt: string } };
-      if (!postResponse.ok || !postData.post) throw new Error(postData.error ?? 'Post could not be saved.');
-      const published = postData.post; onRemotePost({ _id: published._id, author: 'You', time: new Date(published.createdAt).toLocaleString(), body: published.caption, kind: 'evidence', likes: 0, verified: false, synthetic: false, image: published.mediaUrl });
-      setText(''); setFile(null); clearPreview(); form.reset(); setInfo('Image uploaded and post saved. Moderator review is pending.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload failed. Please try again.'); }
-    finally { xhrRef.current = null; setUploading(false); }
+    onDemoPost(caption, file ?? undefined);
+    setText(''); setFile(null); clearPreview(); form.reset();
+    setInfo('Synthetic demo post added in this session. It has not been uploaded or verified.');
   };
-  return <form className="composer" onSubmit={(event) => void submit(event)}><div className="avatar">Y</div><div className="composer-content"><label className="sr-only" htmlFor={labelId}>Share a community update</label><textarea id={labelId} name="body" value={text} onChange={(event) => setText(event.target.value)} placeholder="Share a sourced, respectful update…" maxLength={1000} required /><div className="composer-actions"><label className="upload-label" htmlFor={fileId}>＋ Add image</label><input id={fileId} name="file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { chooseFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} /><button className="primary" type="submit" disabled={!text.trim() || uploading}>{isFirebaseConfigured ? 'Publish post' : 'Post demo'}</button></div>
-    {preview && <div className="upload-preview"><img src={preview} alt="Selected image preview" /><button type="button" className="quiet" onClick={() => { xhrRef.current?.abort(); setFile(null); clearPreview(); setProgress(0); setError(''); }} disabled={uploading}>Remove image</button></div>}
-    {uploading && <div className="upload-progress"><label htmlFor="upload-progress">Uploading image</label><progress id="upload-progress" aria-label="Image upload progress" max="100" value={progress} /><span>{progress}%</span><button type="button" className="quiet" onClick={() => xhrRef.current?.abort()}>Cancel upload</button></div>}
+  return <form className="composer" onSubmit={(event) => void submit(event)}><div className="avatar">Y</div><div className="composer-content"><label className="sr-only" htmlFor={labelId}>Share a community update</label><textarea id={labelId} name="body" value={text} onChange={(event) => setText(event.target.value)} placeholder="Share a sourced, respectful update…" maxLength={1000} required /><div className="composer-actions"><label className="upload-label" htmlFor={fileId}>＋ Add image</label><input id={fileId} name="file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { chooseFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} /><button className="primary" type="submit" disabled={!text.trim()}>Post demo</button></div>
+    {preview && <div className="upload-preview"><img src={preview} alt="Selected image preview" /><button type="button" className="quiet" onClick={() => { setFile(null); clearPreview(); setError(''); }}>Remove image</button></div>}
     {error && <p className="error" role="alert">{error}</p>}{info && <p className="notice" role="status">{info}</p>}
-    <p className="subtle">{isFirebaseConfigured ? 'Images are limited to JPEG, PNG, or WebP up to 5 MB. Uploads require a signed-in account.' : 'Demo mode: entries stay in this browser session and are labeled synthetic.'}</p></div></form>;
+    <p className="subtle">Demo mode: entries stay in this browser session and are labeled synthetic.</p></div></form>;
 }
 
 function PostCard({ post, onLike }: { post: Post; onLike: (id: string) => void }) {
@@ -119,32 +98,16 @@ function PostStream({ posts, onLike }: { posts: Post[]; onLike: (id: string) => 
 }
 
 function App() {
-  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-  const { posts, applyDelta, replacePosts } = usePusherDelta(demoPosts); const [dialog, setDialog] = useState<'login' | 'register' | null>(null); const [user, setUser] = useState<SessionUser | null>(null);
+  const { posts, applyDelta } = usePusherDelta(demoPosts); const [dialog, setDialog] = useState<'login' | 'register' | null>(null); const [user, setUser] = useState<SessionUser | null>(null);
   const dialogTrigger = useRef<HTMLButtonElement>(null);
   const closeDialog = () => { setDialog(null); requestAnimationFrame(() => dialogTrigger.current?.focus()); };
   useEffect(() => observeAuth((nextUser) => setUser(nextUser)), []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const health = await fetch(`${apiUrl}/api/health`, { signal: controller.signal });
-        if (!health.ok || (await health.json() as { features?: { socialPosts?: boolean } }).features?.socialPosts !== true) return;
-        const response = await fetch(`${apiUrl}/api/v2/posts`, { signal: controller.signal });
-        if (!response.ok) return;
-        const parsed = serverPostsSchema.safeParse(await response.json()); if (!parsed.success) return;
-        replacePosts(parsed.data.items.map((post) => ({ _id: post._id, author: 'Community member', time: new Date(post.createdAt).toLocaleString(), body: post.caption, kind: 'evidence', likes: 0, verified: false, synthetic: false, image: post.mediaUrl })));
-      } catch { /* The local synthetic feed remains usable when the API is offline. */ }
-    })();
-    return () => controller.abort();
-  }, [apiUrl, replacePosts]);
   useEffect(() => { document.title = 'Social Evidence Feed · #JusticeForHimassTanVuu'; }, []);
   const addDemoPost = (body: string, file?: File) => { const post: Post = { _id: `local-${crypto.randomUUID()}`, author: user?.email ?? 'Guest contributor', time: 'Just now', body, kind: file ? 'evidence' : 'story', likes: 0, verified: false, synthetic: true, ...(file ? { image: URL.createObjectURL(file) } : {}) }; applyDelta(post); };
-  const addRemotePost = (post: Post) => applyDelta(post);
   return <main className="page"><header className="topbar"><a href="#home" className="wordmark" aria-label="Justice for Himass Tan Vuu home">J<span>·</span>H</a><div className="title-block"><p className="overline">SOCIAL EVIDENCE FEED</p><h1 id="home">#JusticeForHimassTanVuu</h1></div><nav aria-label="Account actions" className="account-actions">{user ? <span className="signed-in">{user.email}</span> : <><button type="button" className="quiet" onClick={(event) => { dialogTrigger.current = event.currentTarget; setDialog('login'); }}>Log in</button><button type="button" className="primary" onClick={(event) => { dialogTrigger.current = event.currentTarget; setDialog('register'); }}>Join community</button></>}</nav></header>
-    <div className="demo-banner" role="status">{isFirebaseConfigured ? 'COMMUNITY MODE · Sample cards remain synthetic and unverified.' : 'LOCAL DEMO MODE · All sample content is synthetic. No real-world allegation or evidence is shown.'}</div>
+    <div className="demo-banner" role="status">LOCAL DEMO MODE · All sample content is synthetic. No real-world allegation or evidence is shown.</div>
     <div className="layout"><aside className="sidebar"><div className="campaign"><span className="campaign-mark">#</span><h2>Justice begins with care.</h2><p>A community space for sourced updates and respectful discussion.</p><span className="support-count">LOCAL DEMO · NO VERIFIED CLAIMS</span></div><StoriesStrip /><div className="sidebar-note"><strong>Verification policy</strong><p>Only designated moderators can verify a submission. Likes and shares never change review status.</p></div></aside>
-      <section className="stream" aria-label="Post stream"><ImageUpload apiUrl={apiUrl} user={user} onDemoPost={addDemoPost} onRemotePost={addRemotePost} /><PostStream posts={posts} onLike={() => undefined} /></section>
+      <section className="stream" aria-label="Post stream"><EvidenceUploadForm onDemoPost={addDemoPost} /><PostStream posts={posts} onLike={() => undefined} /></section>
     </div><footer>Respect privacy · Check sources · Synthetic demo content only</footer>{dialog && <AuthDialog mode={dialog} onClose={closeDialog} onAuth={setUser} />}</main>;
 }
 
