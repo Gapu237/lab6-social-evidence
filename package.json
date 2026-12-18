@@ -3,21 +3,15 @@
   "private": true,
   "workspaces": [
     "frontend",
-    "backend",
-    "mcp-server"
+    "backend"
   ],
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
     "demo:hw1": "node scripts/demo-hw1.mjs",
-    "build": "npm run build --workspace backend && npm run build --workspace frontend && npm run build --workspace mcp-server",
-    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend && npm run typecheck --workspace mcp-server",
-    "test": "npm run test --workspace backend && npm run test --workspace frontend && npm run test --workspace mcp-server",
-    "lint": "npm run lint --workspace frontend && npm run lint --workspace mcp-server",
-    "mcp:build": "npm run build --workspace mcp-server",
-    "mcp:test": "npm run test --workspace mcp-server",
-    "mcp:stdio": "npm run build --workspace mcp-server && node mcp-server/dist/server.js",
-    "mcp:qa": "npm run build --workspace mcp-server && npm run qa --workspace mcp-server",
-    "check:secrets": "npm run build --workspace mcp-server && npm run check:secrets --workspace mcp-server",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend",
+    "test": "npm run test --workspace backend && npm run test --workspace frontend",
+    "lint": "npm run lint --workspace frontend",
     "test:e2e": "npm run test:e2e --workspace frontend"
   },
   "devDependencies": {
