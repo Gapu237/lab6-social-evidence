@@ -2,12 +2,12 @@ import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCom
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ApiError } from '../errors/api-error.js';
 
-export type StoredImage = { size: number; contentType: string | undefined; authorUid: string | undefined; expectedSize: string | undefined; bytes: Uint8Array };
+export type StoredImage = { size: number; contentType: string | undefined; authorUid: string | undefined; expectedSize: string | undefined; etag: string | undefined; bytes: Uint8Array };
 export interface MediaStorage {
   signPut(input: { objectKey: string; contentType: string; authorUid: string; size: number; expiresIn: number }): Promise<string>;
   readImage(objectKey: string): Promise<StoredImage | null>;
   deleteObject(objectKey: string): Promise<void>;
-  promoteImage(objectKey: string): Promise<string>;
+  promoteImage(objectKey: string, etag: string): Promise<string>;
 }
 
 export class R2MediaStorage implements MediaStorage {
@@ -20,17 +20,18 @@ export class R2MediaStorage implements MediaStorage {
 
   async signPut({ objectKey, contentType, authorUid, size, expiresIn }: { objectKey: string; contentType: string; authorUid: string; size: number; expiresIn: number }) {
     const command = new PutObjectCommand({ Bucket: this.bucket, Key: objectKey, ContentType: contentType, Metadata: { authoruid: authorUid, expectedsize: String(size) } });
-    return getSignedUrl(this.client, command, { expiresIn });
+    return getSignedUrl(this.client, command, { expiresIn, signableHeaders: new Set(['content-type']), unhoistableHeaders: new Set(['x-amz-meta-authoruid', 'x-amz-meta-expectedsize']) });
   }
 
   async readImage(objectKey: string): Promise<StoredImage | null> {
     try {
       const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey }));
       if (!head.ContentLength || head.ContentLength < 1) return null;
-      if (head.ContentLength > 5 * 1024 * 1024) return { size: head.ContentLength, contentType: head.ContentType, authorUid: head.Metadata?.authoruid, expectedSize: head.Metadata?.expectedsize, bytes: new Uint8Array() };
-      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: objectKey, Range: 'bytes=0-31' }));
+      if (!head.ETag) throw new ApiError(502, 'Media storage did not return an object version');
+      if (head.ContentLength > 5 * 1024 * 1024) return { size: head.ContentLength, contentType: head.ContentType, authorUid: head.Metadata?.authoruid, expectedSize: head.Metadata?.expectedsize, etag: head.ETag, bytes: new Uint8Array() };
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: objectKey, Range: 'bytes=0-31', IfMatch: head.ETag }));
       const bytes = response.Body ? await response.Body.transformToByteArray() : new Uint8Array();
-      return { size: head.ContentLength, contentType: head.ContentType, authorUid: head.Metadata?.authoruid, expectedSize: head.Metadata?.expectedsize, bytes };
+      return { size: head.ContentLength, contentType: head.ContentType, authorUid: head.Metadata?.authoruid, expectedSize: head.Metadata?.expectedsize, etag: head.ETag, bytes };
     } catch (error) {
       const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
       if (name === 'NotFound' || name === 'NoSuchKey' || name === 'NoSuchBucket') return null;
@@ -43,11 +44,11 @@ export class R2MediaStorage implements MediaStorage {
     catch { /* Rejecting the post remains the security boundary; cleanup may be retried by bucket lifecycle policy. */ }
   }
 
-  async promoteImage(objectKey: string) {
+  async promoteImage(objectKey: string, etag: string) {
     const permanentKey = objectKey.replace(/^uploads\//, 'media/');
     if (permanentKey === objectKey) throw new ApiError(400, 'Invalid pending media key');
     const copySource = encodeURIComponent(`${this.bucket}/${objectKey}`).replace(/%2F/gi, '/');
-    await this.client.send(new CopyObjectCommand({ Bucket: this.bucket, Key: permanentKey, CopySource: copySource, MetadataDirective: 'COPY' }));
+    await this.client.send(new CopyObjectCommand({ Bucket: this.bucket, Key: permanentKey, CopySource: copySource, CopySourceIfMatch: etag, MetadataDirective: 'COPY' }));
     await this.deleteObject(objectKey);
     return permanentKey;
   }

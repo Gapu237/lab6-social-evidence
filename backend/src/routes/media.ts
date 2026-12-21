@@ -26,7 +26,7 @@ mediaRouter.post('/sign', requireAuth, async (req: AuthenticatedRequest, res) =>
   if (!ALLOWED_MEDIA_TYPES.includes(parsed.data.contentType) || parsed.data.size > MAX_MEDIA_BYTES) throw new ApiError(400, 'Unsupported image type or invalid image size');
   const uid = req.authUser!.uid;
   const objectKey = `uploads/${uidNamespace(uid)}/${randomUUID()}`;
-  const uploadUrl = await getMediaStorage().signPut({ objectKey, contentType: parsed.data.contentType, authorUid: uid, size: parsed.data.size, expiresIn: PRESIGNED_URL_SECONDS });
+  const uploadUrl = await getMediaStorage().signPut({ objectKey, contentType: parsed.data.contentType, authorUid: uidNamespace(uid), size: parsed.data.size, expiresIn: PRESIGNED_URL_SECONDS });
   return res.status(200).json({ uploadUrl, objectKey, expiresIn: PRESIGNED_URL_SECONDS, requiredHeaders: { 'Content-Type': parsed.data.contentType, 'x-amz-meta-authoruid': uidNamespace(uid), 'x-amz-meta-expectedsize': String(parsed.data.size) } });
 });
 
@@ -48,6 +48,7 @@ postsRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   if (!object) throw new ApiError(400, 'Uploaded media was not found');
   const actualType = detectImageType(object.bytes);
   const valid = object.size > 0 && object.size <= MAX_MEDIA_BYTES
+    && object.etag !== undefined
     && object.contentType !== undefined && ALLOWED_MEDIA_TYPES.includes(object.contentType as typeof ALLOWED_MEDIA_TYPES[number])
     && object.authorUid === uidNamespace(uid) && object.expectedSize === String(object.size) && actualType === object.contentType;
   if (!valid) {
@@ -56,7 +57,7 @@ postsRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   const publicBase = configuredPublicBase();
-  const permanentKey = await storage.promoteImage(parsed.data.objectKey);
+  const permanentKey = await storage.promoteImage(parsed.data.objectKey, object.etag!);
   let post;
   try {
     post = await Post.create({ authorUid: uid, mediaUrl: mediaUrlFor(permanentKey, publicBase), objectKey: permanentKey, contentType: object.contentType, mediaSize: object.size, caption: parsed.data.caption });
