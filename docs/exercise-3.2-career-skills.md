@@ -20,7 +20,7 @@ GitHub Actions installs from the lockfile and runs TypeScript, ESLint, Vitest, P
 
 ## 5. AI verification discipline
 
-The Web Developer QA loop gathers browser tool observations within a hard 20-call budget. It emits evidence and proposed repair guidance, but does not edit files. Applying a patch requires a separate explicit approval call. Its tests use deterministic fake MCP clients; external AI model execution is not claimed or needed by this deterministic implementation.
+The QA runner supports a bounded Gemini model-driven loop and a deterministic offline fallback. It uses read-only MCP tools, is capped at 20 calls, and returns repair proposals without exposing a patch writer. Any future state-changing action requires explicit human approval. Model execution and live third-party MCP use remain unverified without credentials and a browser environment.
 
 ## 6. MCP tooling and accessibility
 

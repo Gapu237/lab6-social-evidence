@@ -17,6 +17,16 @@ This file is updated after local verification. It distinguishes automated local 
 
 The GitHub Actions workflow and CI-managed preview were not run because no GitHub remote could be created in this environment. The Playwright MCP package CLI was fetched through `npx` and its supported options inspected. A live QA subprocess was attempted: its default browser profile failed with `EPERM` under the protected user profile path; a workspace profile retry did not complete a browser inspection before it was stopped. Chrome DevTools MCP CLI options were inspected, but a browser with a remote debugging endpoint could not be started under the process policy. Thus the QA loop’s tool-selection/snapshot handling is verified with deterministic fake MCP clients, while live third-party snapshots, console/network observations and performance metrics remain unverified. Firebase, R2, MongoDB persistence and Pusher remain unverified. The private `.env` files are ignored and untracked, but Git history contains 158 tracked generated Chrome-profile files, including Cookies, Login Data and History databases in the Sprint 1 checkpoint. Their contents were not inspected, so credential exclusion from Git history cannot be confirmed. Do not push this history until the profile data is reviewed and sanitized; rewriting it would change the genuine Sprint 1 commit.
 
+## Focused follow-up (2026-12-21)
+
+- Backend media route tests: **28 passed, 4 skipped**. Includes the AWS SDK presigner check for the signed Content-Type and hashed ownership metadata headers and a maximum 300-second expiry using synthetic test credentials; no network request was made.
+- Backend TypeScript check: **passed**.
+- MCP tests: **12 passed**. Includes JSON-RPC tool discovery, structured results, new bounded source-file inspection and rejection of an out-of-workspace path.
+- MCP TypeScript check and ESLint: **passed**.
+- Local secret scan: **passed**, 78 files and 0 findings. This is a working-tree scan and does not certify historical Git blobs.
+- Existing GitHub Actions run for main commit `06343f0` was inspected: `npm ci`, typecheck and lint passed, then `npm run test` failed; later steps were skipped. No corrective remote commit or workflow run occurred in this session.
+- The local workspace package lock contains Linux Rollup and esbuild optional package entries. A clean Linux `npm ci` was not run here.
+
 ## Integration status
 
 - Firebase Authentication: not verified against a real Firebase project; local demo mode only.

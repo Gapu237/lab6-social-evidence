@@ -1,12 +1,14 @@
-import { Client } from '@modelcontextprotocol/client';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type QAToolTarget = { label: 'playwright' | 'chrome-devtools'; command: string; args: string[]; cwd: string; url?: string; env?: Record<string, string> };
+export type QAToolTarget = { label: 'playwright' | 'chrome-devtools' | 'custom-audit'; command: string; args: string[]; cwd: string; url?: string; env?: Record<string, string> };
+export type HttpQAToolTarget = { label: 'playwright' | 'chrome-devtools'; endpoint: URL; bearerToken?: string };
 export type AgentFinding = { source: string; summary: string; suggestedPatch: string; requiresHumanApproval: true };
 export type AgentRun = { steps: number; maxSteps: 20; findings: AgentFinding[]; observations: Array<{ source: string; tool: string; output?: string; error?: string }>; applied: false };
-type AvailableTool = { name: string; description?: string | undefined };
+type AvailableTool = { name: string; description?: string | undefined; inputSchema?: unknown };
 type ToolClient = { listTools(): Promise<{ tools: AvailableTool[] }>; callTool(params: { name: string; arguments: Record<string, unknown> }): Promise<{ content?: Array<{ type: string; text?: string }> | undefined; isError?: boolean | undefined }>; close(): Promise<void> };
 type Connector = (target: QAToolTarget) => Promise<ToolClient>;
 
@@ -23,6 +25,17 @@ export async function connectStdio(target: QAToolTarget): Promise<ToolClient> {
   const env = { ...getDefaultEnvironment(), npm_config_cache: workspaceCache, ...target.env };
   const transport = new StdioClientTransport({ command: target.command, args: target.args, cwd: target.cwd, env, stderr: 'pipe' });
   transport.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[${target.label}] ${chunk.toString()}`));
+  await client.connect(transport);
+  return client;
+}
+
+export async function connectStreamableHttp(target: HttpQAToolTarget): Promise<ToolClient> {
+  if (target.endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(target.endpoint.hostname)) {
+    throw new Error('Remote MCP endpoints must use HTTPS.');
+  }
+  if (target.endpoint.username || target.endpoint.password) throw new Error('MCP endpoint URLs must not contain credentials.');
+  const client = new Client({ name: 'lab6-web-developer-qa-agent', version: '1.0.0' });
+  const transport = new StreamableHTTPClientTransport(target.endpoint, target.bearerToken ? { requestInit: { headers: { authorization: `Bearer ${target.bearerToken}` } } } : undefined);
   await client.connect(transport);
   return client;
 }
@@ -86,6 +99,55 @@ export async function runQaAgent(targets: QAToolTarget[], connect: Connector = c
   }
 }
 
+/** Model-driven Gemini tool loop. It only exposes read-only MCP tools and never applies generated patches. */
+export async function runGeminiQaAgent(targets: QAToolTarget[], apiKey: string, connect: Connector = connectStdio, maxSteps = 20): Promise<AgentRun> {
+  if (!apiKey.trim()) throw new Error('GEMINI_API_KEY is required for model-driven QA.');
+  const limit = Math.min(20, Math.max(1, Math.floor(maxSteps)));
+  const report: AgentRun = { steps: 0, maxSteps: 20, findings: [], observations: [], applied: false };
+  const clients: ToolClient[] = [];
+  const callable = new Map<string, { client: ToolClient; name: string; schema?: unknown }>();
+  try {
+    for (const target of targets) {
+      const client = await connect(target); clients.push(client);
+      for (const tool of (await client.listTools()).tools) {
+        const modelName = `m${callable.size}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 64);
+        callable.set(modelName, { client, name: tool.name, schema: tool.inputSchema });
+      }
+    }
+    const ai = new GoogleGenAI({ apiKey });
+    const chat = ai.chats.create({ model: process.env.GEMINI_MODEL || 'gemini-2.5-flash', config: { automaticFunctionCalling: { disable: true }, tools: [{ functionDeclarations: [...callable.entries()].map(([name, entry]) => ({ name, description: `Read-only MCP tool ${entry.name}`, parametersJsonSchema: entry.schema ?? { type: 'object', properties: {}, additionalProperties: true } })) }] } });
+    let response = await chat.sendMessage({ message: 'Inspect the current website and project using available read-only tools. Prioritize accessibility, browser console, network and performance. Report only findings supported by tool output. Suggest targeted repairs; do not change files.' });
+    while (report.steps < limit) {
+      const calls = response.functionCalls ?? [];
+      if (!calls.length) {
+        const text = (response.text ?? '').slice(0, 12000);
+        if (text) report.findings.push({ source: 'gemini', summary: 'Model QA assessment', suggestedPatch: text, requiresHumanApproval: true });
+        break;
+      }
+      const results = [];
+      for (const call of calls) {
+        if (report.steps >= limit) break;
+        report.steps++;
+        const target = callable.get(call.name ?? '');
+        if (!target) { results.push({ functionResponse: { name: call.name ?? 'unknown', response: { error: 'Unknown tool' } } }); continue; }
+        try {
+          const result = await target.client.callTool({ name: target.name, arguments: call.args ?? {} });
+          const output = asText(result);
+          report.observations.push({ source: targets.find((item) => item.label)?.label ?? 'mcp', tool: target.name, output });
+          results.push({ functionResponse: { name: call.name ?? 'unknown', response: { output: output.slice(0, 12000), isError: Boolean(result.isError) } } });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Tool call failed';
+          report.observations.push({ source: 'mcp', tool: target.name, error: message });
+          results.push({ functionResponse: { name: call.name ?? 'unknown', response: { error: message } } });
+        }
+      }
+      if (report.steps >= limit) break;
+      response = await chat.sendMessage({ message: results });
+    }
+    return report;
+  } finally { await Promise.all(clients.map((client) => client.close().catch(() => undefined))); }
+}
+
 function suggestionFor(text: string): string {
   if (/unnamed|accessible name|button/i.test(text)) return '<button aria-label="Describe this action">…</button>  // review the label with a human before applying';
   if (/console|exception|error/i.test(text)) return '// Inspect the reported stack trace and add a focused fix with a regression test.';
@@ -114,4 +176,21 @@ export function targetsFromEnv(env: NodeJS.ProcessEnv = process.env): QAToolTarg
     return { label, command, args: args as string[], cwd, ...(url ? { url } : {}), ...(parsedEnv ? { env: parsedEnv as Record<string, string> } : {}) };
   };
   return [read('PLAYWRIGHT_MCP', 'playwright'), read('CHROME_DEVTOOLS_MCP', 'chrome-devtools')].filter((target): target is QAToolTarget => target !== undefined);
+}
+
+export type ConfiguredQATarget = QAToolTarget | HttpQAToolTarget;
+export function configuredTargetsFromEnv(env: NodeJS.ProcessEnv = process.env): ConfiguredQATarget[] {
+  const targets: ConfiguredQATarget[] = [];
+  for (const [prefix, label] of [['PLAYWRIGHT_MCP', 'playwright'], ['CHROME_DEVTOOLS_MCP', 'chrome-devtools']] as const) {
+    const endpointValue = env[`${prefix}_URL`];
+    if (endpointValue) {
+      let endpoint: URL;
+      try { endpoint = new URL(endpointValue); } catch { throw new Error(`${prefix}_URL must be a valid absolute URL.`); }
+      const token = env[`${prefix}_TOKEN`];
+      targets.push({ label, endpoint, ...(token ? { bearerToken: token } : {}) });
+    } else {
+      targets.push(...targetsFromEnv({ ...env, PLAYWRIGHT_MCP_COMMAND: prefix === 'PLAYWRIGHT_MCP' ? env.PLAYWRIGHT_MCP_COMMAND : undefined, PLAYWRIGHT_MCP_ARGS: prefix === 'PLAYWRIGHT_MCP' ? env.PLAYWRIGHT_MCP_ARGS : undefined, CHROME_DEVTOOLS_MCP_COMMAND: prefix === 'CHROME_DEVTOOLS_MCP' ? env.CHROME_DEVTOOLS_MCP_COMMAND : undefined, CHROME_DEVTOOLS_MCP_ARGS: prefix === 'CHROME_DEVTOOLS_MCP' ? env.CHROME_DEVTOOLS_MCP_ARGS : undefined }).filter((target) => target.label === label));
+    }
+  }
+  return targets;
 }

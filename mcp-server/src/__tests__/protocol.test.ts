@@ -40,7 +40,7 @@ describe('MCP JSON-RPC stdio protocol', () => {
     const listed = await readLine();
     expect(listed.id).toBe(listId);
     const tools = (listed.result as { tools: Array<{ name: string; inputSchema: unknown; outputSchema: unknown }> }).tools;
-    expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['check_env_leaks', 'audit_wcag_buttons']));
+    expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['check_env_leaks', 'audit_wcag_buttons', 'inspect_project_file']));
     expect(tools.every((tool) => tool.inputSchema && tool.outputSchema)).toBe(true);
 
     const callId = ++nextId;
@@ -50,6 +50,16 @@ describe('MCP JSON-RPC stdio protocol', () => {
     const result = (called.result as { structuredContent?: unknown; isError?: boolean });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({ scanned: expect.any(Number), findings: expect.any(Array) });
+
+    const inspectId = ++nextId;
+    send({ jsonrpc: '2.0', id: inspectId, method: 'tools/call', params: { name: 'inspect_project_file', arguments: { file: 'README.md' } } });
+    const inspected = await readLine();
+    expect(inspected.id).toBe(inspectId);
+    expect((inspected.result as { structuredContent?: { file: string; content: string } }).structuredContent).toMatchObject({ file: 'README.md', content: expect.stringContaining('Lab 6') });
+
+    const rejectId = ++nextId;
+    send({ jsonrpc: '2.0', id: rejectId, method: 'tools/call', params: { name: 'inspect_project_file', arguments: { file: '../.env' } } });
+    expect((await readLine()).result).toMatchObject({ isError: true });
   });
 
   it('returns isError true for a workspace boundary violation and JSON-RPC errors for unknown methods', async () => {
