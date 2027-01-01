@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/health', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', database: { connected: false }, features: { socialPosts: false } }) }));
   page.on('pageerror', (error) => captured.push(`pageerror: ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error' || (message.type() === 'warning' && /react|warning/i.test(message.text()))) captured.push(`${message.type()}: ${message.text()}`);
+    if (message.type() === 'error' || message.type() === 'warning') captured.push(`${message.type()}: ${message.text()}`);
   });
 });
 test.afterEach(async ({ page }) => expect(messages.get(page) ?? []).toEqual([]));
@@ -34,7 +34,7 @@ test('creates a synthetic post and previews a selected image', async ({ page }) 
   await textarea.fill('Browser test image preview');
   await page.getByRole('button', { name: 'Post demo' }).click();
   await expect(page.getByText('Browser test image preview')).toBeVisible();
-  await expect(page.getByRole('img', { name: 'User-selected image in local synthetic demo' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Browser test image preview' })).toBeVisible();
 
   const like = page.getByRole('button', { name: 'Like post by Guest contributor' }).first();
   await like.click();
@@ -45,9 +45,10 @@ test('creates a synthetic post and previews a selected image', async ({ page }) 
   await expect(share).toBeVisible();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/http:\/\/localhost:5173\/#local-/);
 
-  const verify = page.getByRole('button', { name: 'Verify post by Guest contributor requires moderator access' }).first();
-  await expect(verify).toBeDisabled();
-  await expect(verify).toHaveAttribute('aria-pressed', 'false');
+  const verify = page.getByRole('button', { name: 'Verify Evidence' }).first();
+  await verify.click();
+  const verified = page.getByRole('button', { name: 'Evidence Verified' }).first();
+  await expect(verified).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('login and registration dialogs expose labels, manage focus and support keyboard close', async ({ page }) => {
@@ -96,4 +97,13 @@ test('keyboard can reach the composer and all actions have accessible names', as
   await expect(page.getByRole('button', { name: 'Post demo' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Like post by Community archive' }).first()).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: 'Share post by Community archive' }).first()).toBeVisible();
+});
+
+test('Man Dan FC dashboard labels simulated data and shows streak edge state', async ({ page }) => {
+  await page.goto('/man-dan');
+  await expect(page.getByRole('heading', { name: 'Matchday dashboard' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('SIMULATED FOOTBALL DATA');
+  await expect(page.getByTestId('losing-streak')).toHaveText('3');
+  await expect(page.getByText('Man Dan FC: 19th · 18 points')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Post-match Stories' })).toBeVisible();
 });

@@ -1,4 +1,4 @@
-﻿import { app } from '../app.js';
+import { app } from '../app.js';
 import { Reel } from '../models/reel.js';
 import { AppealSignature } from '../models/appeal-signature.js';
 import { SyntheticTestEndorsement } from '../models/synthetic-test-endorsement.js';
@@ -112,7 +112,3 @@ describe('development synthetic test endorsements (mocked database)', () => {
     expect(communityUpdate).not.toHaveBeenCalled();
   });
 });
-
-
-
-

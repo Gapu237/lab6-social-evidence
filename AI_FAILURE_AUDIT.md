@@ -1,4 +1,4 @@
-﻿# AI Failure and Verification Audit
+# AI Failure and Verification Audit
 
 This log records observed development errors and verification outcomes. It does not claim checks that have not been run.
 
@@ -17,7 +17,7 @@ This log records observed development errors and verification outcomes. It does 
 ## Security audit
 
 - `npm audit --cache .\.npm-cache` reported two critical aggregate findings involving MongoDB Node.js driver advisories. The installed tree was Mongoose `8.24.15` with MongoDB driver `6.20.0`.
-- The reported fix suggestion would upgrade Mongoose to `9.13.6`, a major version change. No `npm audit fix --force` was run.
+- The reported fix suggestion would upgrade Mongoose to `9.14.2`, a major version change. No `npm audit fix --force` was run.
 - An attempt to use an npm override for MongoDB `6.22.0` did not change the installed driver; `npm ls` continued to report `6.20.0` and an invalid override, and the audit still reports the findings. Security remediation therefore remains unresolved as of this log entry.
 
 ## Verification
@@ -36,7 +36,7 @@ This log records observed development errors and verification outcomes. It does 
 - `npm.cmd run build --workspace backend`: passed.
 - `npm.cmd run build --workspace frontend`: failed twice during Vite/esbuild config loading with `Cannot read directory "../..": Access is denied`; esbuild's binary reports version 0.28.2. This environment-level access failure remains unresolved.
 - MongoDB Atlas integration could not be exercised because no Atlas URI was provided. The API test suite mocks database query methods and does not claim a live database test.
-- `npm.cmd audit --cache .\\.npm-cache` still reports two critical findings in MongoDB driver 6.20.0 inherited from Mongoose 8.24.15. npm's suggested fix is now mongodb 7.10.1 (major relative to Mongoose 8's driver 6 range), while the prior report suggested Mongoose 9.13.6. A tested driver 6.22 override did not replace Mongoose's `~6.20.0` dependency; no force fix or major upgrade was applied. Findings remain unresolved.
+- `npm.cmd audit --cache .\\.npm-cache` still reports two critical findings in MongoDB driver 6.20.0 inherited from Mongoose 8.24.15. npm's suggested fix is now mongodb 7.10.1 (major relative to Mongoose 8's driver 6 range), while the prior report suggested Mongoose 9.14.2. A tested driver 6.22 override did not replace Mongoose's `~6.20.0` dependency; no force fix or major upgrade was applied. Findings remain unresolved.
 ## Additional implementation log
 
 ### Vertical feed and API integration
@@ -73,7 +73,7 @@ The current endorsement identity uses a random client-generated browser token st
 - `npm.cmd test`: passed; backend 9 tests passed and 2 opt-in MongoDB integration tests skipped because `MONGODB_TEST_URI` is unset; frontend 1 filter unit test passed.
 - `npm.cmd run build`: passed for backend and frontend after setting Vite `--configLoader runner` (avoids the sandbox's parent-directory access failure from default config bundling).
 - MongoDB integration tests are prepared but not run; live connectivity, unique index creation, transaction rollback, and concurrency remain unverified here.
-- `npm.cmd audit --cache .\\.npm-cache`: still reports 2 critical findings in MongoDB driver 6.20.0 used by Mongoose 8.19-compatible dependency range. npm suggests Mongoose 9.13.6 via breaking forced remediation. Mongoose 8 and Express 5 are preserved; no forced upgrade was run.
+- `npm.cmd audit --cache .\\.npm-cache`: still reports 2 critical findings in MongoDB driver 6.20.0 used by Mongoose 8.19-compatible dependency range. npm suggests Mongoose 9.14.2 via breaking forced remediation. Mongoose 8 and Express 5 are preserved; no forced upgrade was run.
 - Use `npm.cmd run diagnose-db --workspace backend` from project root for a sanitized local check. It reports only a diagnostic category and code; it never prints URI, host, username, password, or raw server messages.
 
 ## MongoDB Atlas code 8000 follow-up
@@ -137,7 +137,7 @@ Latest actual offline verification: TypeScript checks passed; backend tests 12 p
 
 ## FFmpeg filter failure follow-up
 
-- User reported local FFmpeg 9.1 execution failed at `Parsed_drawtext_1` with “Either text, a valid file, a timecode or text source must be provided.” This identified the second drawtext/frame-counter expression as the fragile part.
+- User reported local FFmpeg 9.1 execution failed at `Parsed_drawtext_1` with �Either text, a valid file, a timecode or text source must be provided.� This identified the second drawtext/frame-counter expression as the fragile part.
 - Replaced the multi-drawtext expression with one quoted `text='SYNTHETIC DEMO'` watermark. Kept the moving drawbox/testsrc2 pattern, passed the entire `-vf` filter as one element in an explicit PowerShell argument array, and removed the frame-counter expression.
 - Encodes now target a `.partial.mp4`; FFprobe validates codec, pixel format, 720x1280, 60/1 fps, 600 frames and approximately 10s before moving the verified output into its final name. Errors remove only the partial output and preserve any prior verified final file.
 - Verified seed filenames match the three output names. Existing matching synthetic documents update only `videoUrl`; IDs/counts are untouched and genuine records do not match the exact fixture title/source selector.
@@ -167,34 +167,34 @@ Latest actual offline verification: TypeScript checks passed; backend tests 12 p
 
 - Current local files were found at all three expected filenames, with nonzero sizes and MP4 `ftyp` signatures. Vite served each video path with HTTP 200, `video/mp4`, and the matching Content-Length. These checks do not prove H.264/FPS/duration; FFprobe remains blocked by sandbox access to the Winget install.
 - Local `GET /api/health` returned `ok`. Local `GET /api/v2/reels?limit=1` did not return within five seconds (PowerShell `WebException` without HTTP status), so database-backed reads are not verified here.
-- Running the compiled seed after asset preflight printed only “Connecting to the configured development database...” and was interrupted after more than 25 seconds without a result. Its safe videoUrl-only upsert could have applied partially if a connection was established; it never changes existing counts/IDs or genuine records. Do not treat this as a successful seed.
+- Running the compiled seed after asset preflight printed only �Connecting to the configured development database...� and was interrupted after more than 25 seconds without a result. Its safe videoUrl-only upsert could have applied partially if a connection was established; it never changes existing counts/IDs or genuine records. Do not treat this as a successful seed.
 - Direct `tsx` invocation fails before script execution in this environment with `uv_os_get_passwd ... ENOMEM`. Seed and diagnosis npm scripts now compile with TypeScript and invoke Node directly. The compiled DB operation still stalls due environment connectivity.
 - Hardened integration-test guard rejects production/live/main/application-like database names and the same DB name as MONGODB_URI. No integration test used application DB.
 - Final verification: TypeScript pass; 12 backend tests pass, 3 integration tests skipped; 1 frontend test pass; backend/frontend builds pass. npm audit still has two critical findings.
 
-## Local automation run â€” 2026-12-18 00:12:50 +07:00
+## Local automation run — 2026-12-18 00:12:50 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - Automation script [FAIL]: Unexpected script-level failure; sensitive/native output was suppressed.
 
 
-## Local automation run â€” 2026-12-18 00:13:12 +07:00
+## Local automation run — 2026-12-18 00:13:12 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - Automation script [FAIL]: Unexpected MethodInvocationException at script line 88; message and native output were suppressed.
 
-### Automation script authoring fixes — 2026-12-18
+### Automation script authoring fixes � 2026-12-18
 
 The safe synthetic self-test exposed and verified defects in the first `scripts/finish-homework-1.ps1` implementation: its redirected-output files were read while still open, and its initial JSON-array assertion assumed PowerShell 7 enumeration behavior. Native stdout/stderr are now captured in process memory (so a derived URI is never written to disk), and the argument round-trip compares JSON text, which passed on Windows PowerShell. Review also caught Node helper argument indexing and workspace-hoisted module lookup errors; helpers now use the correct argv positions and root `node_modules`, while reading `backend/.env` without writing it. The final synthetic self-test covers quoting, reserved variable names, dotenv parsing, URI option preservation, password URL encoding, distinct test database naming, and `fixAvailable=false` rendering using synthetic inputs. Actual final checks: Windows PowerShell parser passed; `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\finish-homework-1.ps1 -SelfTest` passed Node/npm CLI execution and all synthetic self-tests. The full database integration workflow could not run in this sandbox.
 
 
-## Local automation run â€” 2026-12-18 00:13:27 +07:00
+## Local automation run — 2026-12-18 00:13:27 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - Automation script [FAIL]: Unexpected MethodInvocationException at script line 88; message and native output were suppressed.
 
 
-## Local automation run â€” 2026-12-18 00:29:32 +07:00
+## Local automation run — 2026-12-18 00:29:32 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - MongoDB test database isolation [BLOCKED]: Could not derive a separate test URI from backend environment configuration.
@@ -206,7 +206,7 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - Video URL stage-synthetic-60fps.mp4 [FAIL]: Video URL request failed.
 
 
-## Local automation run â€” 2026-12-18 00:45:17 +07:00
+## Local automation run — 2026-12-18 00:45:17 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - FFmpeg/FFprobe discovery [BLOCKED]: FFmpeg or FFprobe was not found in PATH or common local install folders.
@@ -220,7 +220,7 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - Video URL stage-synthetic-60fps.mp4 [FAIL]: Video URL request failed or returned no readable media bytes.
 
 
-## Local automation run â€” 2026-12-18 00:52:57 +07:00
+## Local automation run — 2026-12-18 00:52:57 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - FFmpeg/FFprobe discovery [BLOCKED]: FFmpeg or FFprobe was not found in PATH or common local install folders.
@@ -229,7 +229,7 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - npm audit [FAIL]: 2 finding(s): 2 critical, 0 high, 0 moderate, 0 low. Packages: mongodb:critical, mongoose:critical. Installed tree: mongodb 6.20.0, mongoose 8.24.15 (mongodb range ~6.20.0), express 5.3.0. Advisory IDs/ranges: GHSA-qmhq-mh7j-xr7c:critical range=>=3.3.3 <7.8.0; GHSA-77w5-j825-v4qm:high range=>=6.11.0 <6.22.0; GHSA-c5cf-gf4q-92vj:moderate range=>=6.7.0 <7.9.0.
 - Open browser [BLOCKED]: Could not launch the default browser from this session.
 
-## Homework 1 acceptance fixes and latest evidence — 2026-12-18
+## Homework 1 acceptance fixes and latest evidence � 2026-12-18
 
 ### Startup and media URL failures
 
@@ -250,8 +250,8 @@ The test preflight writes and aborts a unique synthetic marker in the derived da
 `npm audit` returned 2 critical package entries: `mongodb` and the transitive `mongoose` aggregate. The installed tree is mongodb 6.20.0, mongoose 8.24.15 (declared driver range `~6.20.0`), and express 5.3.0. Advisory detail returned by the same audit payload:
 
 - [GHSA-qmhq-mh7j-xr7c / CVE-2026-126837](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c): critical MongoDB SRV target validation issue; affected `<7.8.0`, patched in 7.8.0. The advisory describes the issue for `mongodb+srv://` and says ordinary `mongodb://` host-list connections are not impacted. The project's configured Atlas URI is SRV. Driver 7.8.0 is outside Mongoose 8's declared v6 driver range.
-- [GHSA-77w5-j825-v4qm / CVE-2026-119179](https://github.com/advisories/GHSA-77w5-j825-v4qm): high, driver 6.11.0–<6.22.0; fixed at 6.22.0 for v6. The described data mix-up requires use of the experimental `timeoutMS` option; this application does not set it. Mongoose declares `~6.20.0`, which excludes 6.22.0.
-- [GHSA-c5cf-gf4q-92vj / CVE-2026-126835](https://github.com/advisories/GHSA-c5cf-gf4q-92vj): moderate, driver 6.7.0–<7.9.0; fixed at 7.9.0. The described token exposure requires OIDC callback configuration combined with `ENVIRONMENT`; the application uses neither callback configuration nor OIDC.
+- [GHSA-77w5-j825-v4qm / CVE-2026-119179](https://github.com/advisories/GHSA-77w5-j825-v4qm): high, driver 6.11.0�<6.22.0; fixed at 6.22.0 for v6. The described data mix-up requires use of the experimental `timeoutMS` option; this application does not set it. Mongoose declares `~6.20.0`, which excludes 6.22.0.
+- [GHSA-c5cf-gf4q-92vj / CVE-2026-126835](https://github.com/advisories/GHSA-c5cf-gf4q-92vj): moderate, driver 6.7.0�<7.9.0; fixed at 7.9.0. The described token exposure requires OIDC callback configuration combined with `ENVIRONMENT`; the application uses neither callback configuration nor OIDC.
 
 The two npm critical entries are one critical MongoDB advisory plus Mongoose's inherited critical aggregate, not two distinct critical GHSA records. npm reports `fixAvailable: false` for the installed tree. A patched driver for the critical SRV issue requires MongoDB Node driver 7.8.0; the required Mongoose 8 line declares MongoDB driver `~6.20.0`. No compatible version satisfying that dependency range fixes the critical SRV finding. Preserved Mongoose 8 and Express 5; did not use `npm audit fix --force` or apply a speculative override. The two critical package entries remain unresolved, and public deployment remains blocked.
 
@@ -262,7 +262,7 @@ The two npm critical entries are one critical MongoDB advisory plus Mongoose's i
 - `npm audit` exits nonzero because findings remain. This is recorded as a security FAIL, not hidden or treated as a successful audit.
 
 
-## Local automation run â€” 2026-12-18 01:04:14 +07:00
+## Local automation run — 2026-12-18 01:04:14 +07:00
 
 Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitized):
 - npm audit [FAIL]: 2 finding(s): 2 critical, 0 high, 0 moderate, 0 low. Packages: mongodb:critical, mongoose:critical. Installed tree: mongodb 6.20.0, mongoose 8.24.15 (mongodb range ~6.20.0), express 5.3.0. Advisory IDs/ranges: GHSA-qmhq-mh7j-xr7c:critical range=>=3.3.3 <7.8.0; GHSA-77w5-j825-v4qm:high range=>=6.11.0 <6.22.0; GHSA-c5cf-gf4q-92vj:moderate range=>=6.7.0 <7.9.0.
@@ -276,7 +276,7 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - Actual tests: backend 16 passed, 3 opt-in MongoDB integration tests skipped; frontend 4 passed. TypeScript and both production builds passed. Live HTTP delivery checks passed for all three video URLs.
 - Browser playback could not be observed in this execution because isolated browser automation launch was rejected by the environment. MongoDB test-vote persistence, duplicate behavior against Atlas, and transaction integration remain unverified here; no write was sent to the configured application database.
 - The browser voter hash is still client-generated and can be changed or cleared. It only deduplicates a browser token and is not authenticated identity or proof of human support.
-### Final visible-feed verification and tool failures — 2026-12-18
+### Final visible-feed verification and tool failures � 2026-12-18
 
 - A first isolated-test URI derivation used an inline Node command through Windows PowerShell. PowerShell's native argument quoting removed embedded JavaScript string quotes, causing a Node syntax error. No URI was output. Replaced the inline command with a temporary helper under ignored `.local-verification/`; it derived the distinct test URI in memory without printing it.
 - The resulting isolated MongoDB integration attempt timed out in Vitest setup/cleanup hooks before assertions. The integration tests now bound server selection/connect to 7 seconds and hook cleanup to 9 seconds. The live test-vote persistence/concurrency case remains unverified; it was not redirected to the application database. Final offline test run skipped all four integration cases.
@@ -290,7 +290,7 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - The local test-mode UI now requires agreement from four sources: Vite development mode, the frontend env flag, a Vite dev-only capability endpoint, and backend health. This detects an old production preview (which lacks the dev capability) and mismatched flags. Backend startup now validates mode/boolean strings with Zod and health exposes only a boolean MongoDB-connected state.
 - Added root `demo:hw1` runner. It configures flags in memory, checks ports, verifies services and DB/API readiness, starts correct local entrypoints, opens the browser, and stops only stale listener PIDs whose command line confirms the exact workspace service. Unknown listeners are reported and left untouched. `--self-test` checks synthetic environment propagation and conservative ownership detection.
 - Verification outcomes will be appended after running the safe self-test, unit tests, type checks, builds, and the local demo workflow. No credentials or video assets have been changed.
-## Runtime issue follow-up — 2026-12-18
+## Runtime issue follow-up � 2026-12-18
 
 - StrictMode cleanup removed the `<video>` source before the second effect setup. Setup now restores the source and muted/defaultMuted/playsInline properties before observing. Unit coverage simulates cleanup/remount. AbortError is treated as a cleanup race; autoplay denial, unsupported media, and other playback failures are distinguished. Success clears the error.
 - A frontend lifecycle test initially expected two `load()` calls; StrictMode setup/cleanup/remount correctly calls it three times. Corrected the assertion.
@@ -299,3 +299,37 @@ Actual failures and blocked checks from `scripts/finish-homework-1.ps1` (sanitiz
 - A 127.0.0.1-only port probe missed a listener on 0.0.0.0. Windows checks now parse netstat output, ignore PID 0, and require either the app health fingerprint or exact workspace process command before stopping a stale server. Unknown listeners are never stopped.
 - Actual flag trace: Vite and fresh API health both reported test mode enabled. MongoDB remained disconnected here, so the UI correctly disabled test votes. Browser opening was blocked; playback is unverified.
 - Final results: backend 19 passed / 4 MongoDB integration tests skipped; frontend 7 passed; typechecks/builds passed. No database records, credentials, endorsement counts, or MP4 files changed.
+## Homework contracts follow-up � 2027-01-01
+
+- Added the semantic `EvidencePostCard`, optimistic remote-post insertion with rollback, the separately labeled Man Dan FC simulated dashboard, Sentry browser tracing, and actual `web-vitals` callbacks. No live sports feed, Sentry DSN, Firebase project, R2 account, MongoDB test database, or Pusher credentials were supplied.
+- Changed the R2 presigned PUT TTL to 3600 seconds and added an AWS SDK presigner assertion for `X-Amz-Expires=3600`. This contract returns an R2 upload URL and required signed headers; Cloudinary signature fields are not returned because Cloudinary is not configured.
+- Reworked MCP tools to exact required names. `audit_wcag_route` launches Playwright Chromium and obtains `locator.ariaSnapshot()`; the `page.accessibility.snapshot()` API is not used. MCP 2.6 user elicitation approves an exact file and SHA-256 patch hash. The approval state is HMAC-protected, expires in five minutes, rejects stale originals, and is restricted to regular source files in workspace source roots.
+- Checked installed OpenAI Agents SDK 0.25.0 declarations. It does not export `ToolLoopAgent` or `isStepCount`; used its supported `Agent` + `run({ maxTurns: 15 })` API and a 15-call guard. The Gemini integration remains available and excludes mutating tools.
+- `npm ci --cache .npm-cache`: **passed**, 577 packages added. `npm run typecheck`: **passed**. `npm run lint`: **passed**. `npm test`: **passed** with backend 28 passed / 4 isolated MongoDB tests skipped, frontend 17 passed, MCP 19 passed / 1 browser-dependent test skipped. `npm run build`: **passed**. `npm run check:secrets`: **passed**, 98 files scanned and 0 findings.
+- Playwright E2E was attempted but could not launch because the Chromium executable is absent at `C:\Users\ADMIN\AppData\Local\ms-playwright\chromium_headless_shell-1260\chrome-headless-shell-win64\chrome-headless-shell.exe`. The browser download command did not complete in this environment. Therefore browser-console warnings, the new dashboard E2E case, and actual route ARIA snapshot execution remain unverified locally.
+- Lighthouse was not run because no Chrome/Chromium executable is available. No Lighthouse score or measured LCP/INP/CLS performance result is claimed. Sentry and Web Vitals wiring passed TypeScript, unit tests, and the production bundle build only.
+- `npm audit --omit=dev --cache .npm-cache`: **failed** with 7 findings (4 low, 1 high, 2 critical package entries). Critical MongoDB/Mongoose remediation requires a Mongoose major upgrade; the OpenAI Agents dependency also has a high `tar` advisory. `npm ci` reported 9 total findings (4 low, 2 moderate, 1 high, 2 critical). No forced upgrade was applied.
+- Remote branch names and current heads were read through the GitHub connector: sprint-1 `9f2d16b481c467478f00fae4e06fbaeffff20b8c`, sprint-2 `43cea12a4d93cff03e8dd126af796b0f29633fca`, sprint-3 `235a5429850ade299a1979816a011b2acb33570a`. Git fetch could not update local refs because `.git/FETCH_HEAD` is not writable; `git ls-remote` failed because Git credential acquisition returned `SEC_E_NO_CREDENTIALS`. GitHub Actions lookup for commit `235a542` returned no workflow runs. No commit, push, deployment, or CI result is claimed.
+
+### Compatible dependency audit follow-up � 2027-01-01
+
+`npm audit fix --cache .npm-cache` applied the available semver-compatible updates to `minimatch` and `@isaacs/nonrecursive-glob-match`. The remaining production audit is 7 entries (4 low, 1 high, 2 critical), including the Mongoose/MongoDB driver chain and `tar` pinned through OpenAI Agents SDK 0.25.0. The required remaining remediations cross major-version boundaries; none were forced. A clean `npm ci` was rerun after the lockfile update.
+
+Final verification correction (2027-01-01): MCP tests finished with 20 passed / 1 browser-dependent skipped; the secret scanner checked 99 files / 0 findings; the final workspace production build exited successfully. Playwright E2E could not launch without Chromium, and Lighthouse was not run.
+
+## Latest local verification � 2027-01-01
+
+- Clean `npm ci --cache .npm-cache`: passed, 582 packages added. Compatible semver audit updates remain; the 2 critical Mongoose/MongoDB findings require a separately approved Mongoose 9 migration.
+- TypeScript and ESLint: passed. Vitest: backend 28 passed / 4 isolated MongoDB tests skipped; frontend 17 passed; MCP 23 passed with cached Chromium. Aggregate: 68 passed, 0 failed, 4 skipped (all MongoDB integration tests).
+- Playwright E2E: 4/4 passed. The test captures every browser console warning/error and page error; none occurred. Node emitted a `NO_COLOR`/`FORCE_COLOR` environment warning, unrelated to the frontend page.
+- Lighthouse: 100/100 accessibility on the running production preview. HTML/JSON reports remain local as generated verification artifacts and are excluded from source commits.
+- The real MCP Chromium route audit passed using the existing Chromium 1254 cache. Playwright's pinned revision 1260 could not be installed in this environment.
+- Existing remote branch history was inspected. `sprint-1` and `sprint-2` have no Actions runs. Sprint-3 runs 50836024170 and 50836013481 passed install, typecheck, lint, tests, build, Playwright, MCP and secret-scan steps, then failed on the npm audit gate. The new local changes have no remote run because `.git` is read-only and Git credentials are unavailable to the Git CLI.
+- The Vercel AI SDK 6.0.356 `ToolLoopAgent` is now used with an exact 15-step bound. SDK 6 calls its helper `stepCountIs`; the local `isStepCount` name aliases that helper. SDK 7 exports `isStepCount` but requires Node 22, while the instructor workflow specifies Node 20. Gemini remains available and read-only; agent mutation is gated by an external human approval callback plus server-side MCP elicitation.
+
+## Branch readiness and Mongoose 8 advisory (2027-01-01)
+
+- Kept the instructor-required Mongoose 8. Registry metadata confirms 8.24.15 is the latest Mongoose 8 and it pins MongoDB driver `~6.20.0`. The critical MongoDB SRV validation fix begins at driver 7.8.0, outside that range. An override would be unsupported, so the two audit entries cannot be resolved safely while preserving Mongoose 8. The CI audit gate remains enabled and must remain red until an approved major migration or compatible upstream fix exists.
+- Remote branch file checks found sprint-1 missing both the current EvidencePostCard and backend media route; sprint-2 has the media route but lacks the MCP server; sprint-3 has the full workspace/workflow but lacks the Man Dan dashboard. The local changes have not been independently applied or run on these remote branches.
+- Working tree changes are saved locally. Git status contains 22 tracked modifications and new local deliverables/source files; `.npm-cache`, `node_modules`, and `.env` remain ignored. The user-owned `lab6-final-fix.code-workspace` is not part of the submission change set.
+- Safe integration is a regular merge into each existing sprint branch, preserving branch heads and history. Do not force-push; after access is restored, merge the reviewed final integration commit into each branch and push fast-forward updates.
