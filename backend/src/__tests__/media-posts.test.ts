@@ -53,14 +53,14 @@ describe('direct media and social post API', () => {
     expect(storage.signPut).not.toHaveBeenCalled();
   });
 
-  it('creates a 300-second content-type-bound signed PUT URL', async () => {
+  it('creates a 3600-second content-type-bound signed PUT URL', async () => {
     enableIsolatedAuth(); const storage = makeStorage(); setTestMediaStorage(storage);
     const response = await request(app).post('/api/v2/media/sign').set('Authorization', validToken).send({ contentType: 'image/png', size: 8 });
     expect(response.status).toBe(200);
-    expect(response.body.expiresIn).toBeLessThanOrEqual(300);
+    expect(response.body.expiresIn).toBe(3600);
     expect(response.body.requiredHeaders).toMatchObject({ 'Content-Type': 'image/png', 'x-amz-meta-authoruid': testOwnerHash, 'x-amz-meta-expectedsize': '8' });
     expect(response.body.objectKey).toMatch(/^uploads\/[a-f0-9]{64}\/[0-9a-f-]{36}$/i);
-    expect(storage.signPut).toHaveBeenCalledWith(expect.objectContaining({ contentType: 'image/png', expiresIn: 300, size: 8, authorUid: testOwnerHash }));
+    expect(storage.signPut).toHaveBeenCalledWith(expect.objectContaining({ contentType: 'image/png', expiresIn: 3600, size: 8, authorUid: testOwnerHash }));
   });
 
   it('rejects unknown keys, foreign objects and invalid binary signatures', async () => {
@@ -124,8 +124,8 @@ describe('AWS SDK R2 presigner', () => {
     process.env.R2_ACCOUNT_ID = 'test-account'; process.env.R2_ACCESS_KEY_ID = 'test-access-key'; process.env.R2_SECRET_ACCESS_KEY = 'test-secret-key'; process.env.R2_BUCKET_NAME = 'test-bucket';
     try {
       const storage = new R2MediaStorage();
-      const url = new URL(await storage.signPut({ objectKey: `uploads/${testOwnerHash}/test`, contentType: 'image/png', authorUid: testOwnerHash, size: 8, expiresIn: 300 }));
-      expect(Number(url.searchParams.get('X-Amz-Expires'))).toBeLessThanOrEqual(300);
+      const url = new URL(await storage.signPut({ objectKey: `uploads/${testOwnerHash}/test`, contentType: 'image/png', authorUid: testOwnerHash, size: 8, expiresIn: 3600 }));
+      expect(Number(url.searchParams.get('X-Amz-Expires'))).toBe(3600);
       const headers = url.searchParams.get('X-Amz-SignedHeaders')?.split(';') ?? [];
       expect(headers).toEqual(expect.arrayContaining(['content-type', 'x-amz-meta-authoruid', 'x-amz-meta-expectedsize']));
       expect(url.searchParams.get('X-Amz-Credential')).toContain('test-access-key');

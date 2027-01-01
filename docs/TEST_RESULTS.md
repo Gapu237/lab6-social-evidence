@@ -12,7 +12,7 @@ This file is updated after local verification. It distinguishes automated local 
 - `npm.cmd run build`: **passed** for backend, frontend and MCP server. The frontend emitted a 503.38 kB JavaScript chunk warning and Zod annotation comments that Rollup removes. Client asset secret-name scan passed for 2 assets.
 - `npm.cmd run check:secrets`: **passed**; 78 files scanned, 0 findings, values redacted by design. Generated Chrome profiles from the copied Lab 5 video tooling are excluded from scans and the submission archive.
 - MCP JSON-RPC subprocess: **passed** in the MCP Vitest suite. `tools/list` exposes both tools with input/output schemas, successful calls return `structuredContent`, out-of-workspace scans return `isError: true`, and unknown methods return a JSON-RPC error.
-- `npm.cmd audit --omit=dev`: **failed** as expected; two critical dependency entries remain (`mongodb` and dependent `mongoose`). npm reports the SRV validation, timeout and OIDC advisories for the driver and offers Mongoose 9.13.6 as a breaking fix. The app intentionally remains on the required Mongoose 8 line; no forced fix or unsupported driver override was applied.
+- `npm.cmd audit --omit=dev`: **failed** as expected; two critical dependency entries remain (`mongodb` and dependent `mongoose`). npm reports the SRV validation, timeout and OIDC advisories for the driver and offers Mongoose 9.14.2 as a breaking fix. The app intentionally remains on the required Mongoose 8 line; no forced fix or unsupported driver override was applied.
 - `npm.cmd audit`: **failed** with the same two critical production findings; development dependencies do not add findings in this run.
 
 The GitHub Actions workflow and CI-managed preview were not run because no GitHub remote could be created in this environment. The Playwright MCP package CLI was fetched through `npx` and its supported options inspected. A live QA subprocess was attempted: its default browser profile failed with `EPERM` under the protected user profile path; a workspace profile retry did not complete a browser inspection before it was stopped. Chrome DevTools MCP CLI options were inspected, but a browser with a remote debugging endpoint could not be started under the process policy. Thus the QA loop’s tool-selection/snapshot handling is verified with deterministic fake MCP clients, while live third-party snapshots, console/network observations and performance metrics remain unverified. Firebase, R2, MongoDB persistence and Pusher remain unverified. The private `.env` files are ignored and untracked, but Git history contains 158 tracked generated Chrome-profile files, including Cookies, Login Data and History databases in the Sprint 1 checkpoint. Their contents were not inspected, so credential exclusion from Git history cannot be confirmed. Do not push this history until the profile data is reviewed and sanitized; rewriting it would change the genuine Sprint 1 commit.
@@ -39,3 +39,25 @@ The GitHub Actions workflow and CI-managed preview were not run because no GitHu
 ## Security
 
 `npm audit --omit=dev` reports critical advisories in the Mongoose 8 / MongoDB driver dependency chain. The instructor's Mongoose 8 requirement has not been changed or bypassed with a forced major upgrade. Production readiness is not claimed until a compatible fix is available and verified.
+
+## Homework 1–6 local follow-up (2027-01-01)
+
+- `npm ci --cache .npm-cache`: passed, 577 packages installed. It reported 9 total audit findings (4 low, 2 moderate, 1 high, 2 critical).
+- `npm run typecheck`: passed across backend, frontend and MCP workspaces.
+- `npm run lint`: passed.
+- `npm test`: backend 28 passed / 4 isolated MongoDB tests skipped; frontend 17 passed; MCP 19 passed / 1 browser-dependent test skipped.
+- `npm run build`: passed for backend, frontend and MCP server. Vite reports a 681.21 kB JavaScript chunk, above its 500 kB warning threshold.
+- `npm run check:secrets`: passed; 98 files scanned, 0 findings.
+- Playwright E2E was attempted and blocked because the local Playwright Chromium executable is absent. The Chromium download command did not complete. The MCP browser snapshot integration test skipped for the same missing executable.
+- Lighthouse was not run; no Lighthouse score or actual browser performance measurement is claimed.
+- `npm audit --omit=dev --cache .npm-cache` failed with 7 findings: 4 low, 1 high and 2 critical entries. The production findings include Mongoose/MongoDB and `@openai/agents`' `tar` dependency. No forced major upgrade was applied.
+- Local Git fetch failed because `.git/FETCH_HEAD` is not writable; `git ls-remote` had no Git credentials. The GitHub connector confirmed the three sprint branches and returned no Actions runs for current main commit `235a542`. No commit or push was made.
+
+## Compatible audit fix follow-up (2027-01-01)
+
+- `npm audit fix --cache .npm-cache` updated `minimatch` and `@isaacs/nonrecursive-glob-match` within compatible ranges. Remaining audit: 7 findings (4 low, 1 high, 2 critical package entries). No forced Mongoose or OpenAI Agents major change was applied.
+- `npm ci --cache .npm-cache` was rerun after that lockfile update. See the updated test summary and `AI_FAILURE_AUDIT.md` for the final check results.
+
+Final verification correction (2027-01-01): MCP tests finished with 20 passed / 1 browser-dependent skipped; the secret scanner checked 99 files / 0 findings; the final workspace production build exited successfully. Playwright E2E could not launch without Chromium, and Lighthouse was not run.
+
+Final run (2027-01-01): clean npm ci passed with 582 packages. Typecheck and lint passed. Vitest: backend 28 passed / 4 isolated MongoDB tests skipped; frontend 17 passed; MCP 23 passed with Chromium 1254. Playwright E2E 4/4 passed with no frontend console warnings or page errors. Lighthouse accessibility 100/100; HTML/JSON report files are retained locally and excluded from source commits as generated verification artifacts. Secret scan 102 files / 0 findings. npm audit has 2 critical Mongoose/MongoDB runtime entries, no other severities.

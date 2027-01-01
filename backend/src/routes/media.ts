@@ -7,7 +7,7 @@ import { publishPostDelta } from '../realtime/pusher.js';
 import { getMediaStorage } from '../storage/media-storage.js';
 import { ALLOWED_MEDIA_TYPES, createPostSchema, detectImageType, MAX_MEDIA_BYTES, mediaSignSchema } from '../validation/media.js';
 
-const PRESIGNED_URL_SECONDS = 300;
+const PRESIGNED_URL_SECONDS = 3600;
 const uidNamespace = (uid: string) => createHash('sha256').update(uid).digest('hex');
 const configuredPublicBase = () => {
   const value = process.env.R2_PUBLIC_BASE_URL;

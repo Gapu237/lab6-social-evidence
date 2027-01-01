@@ -25,11 +25,21 @@ describe('workspace audit tools', () => {
   it('finds an intentionally planted synthetic secret and redacts its value', () => {
     const root = fixture();
     const planted = ['ghp_', '123456789012345678901234567890123456'].join('');
-    writeFileSync(path.join(root, 'sample.ts'), `const token = "${planted}";\n`);
+    writeFileSync(path.join(root, 'sample.ts'), `const token = "${planted}";\nconst privateKey = "synthetic-private-key-value-12345";\n`);
     const result = checkEnvLeaks(root);
     expect(result.findings.some((item) => item.rule === 'github-token')).toBe(true);
+    expect(result.findings.some((item) => item.rule === 'ast-secret-literal')).toBe(true);
     expect(JSON.stringify(result)).not.toContain(planted);
     expect(result.findings[0]).toMatchObject({ file: 'sample.ts', line: 1, severity: 'error' });
+  });
+
+  it('scans an untracked authorized dotenv file without returning its value', () => {
+    const root = fixture();
+    const planted = 'synthetic-secret-value-12345';
+    writeFileSync(path.join(root, '.env'), `R2_SECRET_ACCESS_KEY=${planted}\n`);
+    const result = checkEnvLeaks(root);
+    expect(result.findings).toContainEqual(expect.objectContaining({ file: '.env', rule: 'dotenv-secret-assignment', severity: 'error' }));
+    expect(JSON.stringify(result)).not.toContain(planted);
   });
 
   it('detects an intentionally unlabelled button with a source line and repair suggestion', () => {

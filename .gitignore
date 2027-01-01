@@ -13,6 +13,7 @@ blob-report/
 *.log
 .DS_Store
 .npm-cache/
+..npm-cache/
 .local-verification/
 scripts/video-generator/profile/
 scripts/video-generator/downloads/

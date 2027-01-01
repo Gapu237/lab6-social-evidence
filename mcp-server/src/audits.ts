@@ -16,6 +16,7 @@ const SECRET_PATTERNS: Array<[string, RegExp]> = [
   ['cloud-access-key', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
   ['firebase-private-key', /"private_key"\s*:\s*"(?:\\n|.){40,}?-----END [A-Z ]*PRIVATE KEY-----/g],
   ['generic-secret-assignment', /\b(?:api[_-]?key|secret|password|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'`]([^\s"'`]{12,})["'`]/gi],
+  ['dotenv-secret-assignment', /^\s*(?:[A-Z0-9_]*(?:KEY|SECRET|PASSWORD|TOKEN|CREDENTIAL)[A-Z0-9_]*)\s*=\s*[^\s#]{12,}\s*$/gi],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g],
   ['cloudflare-token', /\b[A-Za-z0-9_-]{40}\b/g],
 ];
@@ -27,14 +28,15 @@ function inside(root: string, candidate: string): boolean {
 
 function walk(root: string, current = root, files: string[] = []): string[] {
   for (const entry of readdirSync(current, { withFileTypes: true })) {
-    if (SKIP.has(entry.name) || entry.name.startsWith('.env') && entry.name !== '.env.example') continue;
+    if (SKIP.has(entry.name)) continue;
+    if (entry.name.startsWith('.env') && entry.name !== '.env.example' && !entry.isFile()) continue;
     const absolute = path.join(current, entry.name);
     const relative = path.relative(root, absolute).replaceAll(path.sep, '/');
     if (['scripts/video-generator/profile', 'scripts/video-generator/downloads'].includes(relative)) continue;
     if (relative === 'scripts/video-generator/chrome-output.html') continue;
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) walk(root, absolute, files);
-    else if (entry.isFile() && TEXT_EXT.has(path.extname(entry.name).toLowerCase())) files.push(absolute);
+    else if (entry.isFile() && (TEXT_EXT.has(path.extname(entry.name).toLowerCase()) || entry.name === '.env' || entry.name.startsWith('.env.') && entry.name !== '.env.example')) files.push(absolute);
   }
   return files;
 }
@@ -72,6 +74,22 @@ export function checkEnvLeaks(requested?: string): AuditResult {
         findings.push({ file: rel, line: index + 1, severity: 'error', rule: 'backend-credential-in-frontend', message: 'A backend-only credential name appears in frontend source.', suggestion: 'Keep this configuration on the server and expose only public client configuration.' });
       }
     });
+    if (CODE_EXT.has(path.extname(absolute).toLowerCase())) {
+      const source = ts.createSourceFile(absolute, body, ts.ScriptTarget.Latest, true, /\.tsx?$/.test(absolute) ? ts.ScriptKind.TSX : ts.ScriptKind.JS);
+      const visitSecrets = (node: ts.Node): void => {
+        const candidate = ts.isVariableDeclaration(node) ? node : ts.isPropertyAssignment(node) ? node : undefined;
+        if (candidate) {
+          const name = ts.isIdentifier(candidate.name) || ts.isStringLiteral(candidate.name) ? candidate.name.text : '';
+          const initializer = candidate.initializer;
+          if (/(?:private[_-]?key|client[_-]?secret|password|access[_-]?token|api[_-]?secret|service[_-]?account)/i.test(name) && initializer && (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer)) && initializer.text.length >= 12 && !/(?:example|placeholder|replace[_ -]?me|your[_ -]?|dummy|changeme)/i.test(initializer.text)) {
+            const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+            findings.push({ file: rel, line, severity: 'error', rule: 'ast-secret-literal', message: 'A secret-like property is assigned a string literal; value redacted.', suggestion: 'Load private credentials from an ignored backend environment file.' });
+          }
+        }
+        ts.forEachChild(node, visitSecrets);
+      };
+      visitSecrets(source);
+    }
   }
   return { scanned: files.length, findings };
 }

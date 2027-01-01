@@ -1,13 +1,22 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { GoogleGenAI } from '@google/genai';
+import { openai } from '@ai-sdk/openai';
+import { ToolLoopAgent, jsonSchema, stepCountIs, tool, type LanguageModel, type Tool } from 'ai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type QAToolTarget = { label: 'playwright' | 'chrome-devtools' | 'custom-audit'; command: string; args: string[]; cwd: string; url?: string; env?: Record<string, string> };
 export type HttpQAToolTarget = { label: 'playwright' | 'chrome-devtools'; endpoint: URL; bearerToken?: string };
 export type AgentFinding = { source: string; summary: string; suggestedPatch: string; requiresHumanApproval: true };
-export type AgentRun = { steps: number; maxSteps: 20; findings: AgentFinding[]; observations: Array<{ source: string; tool: string; output?: string; error?: string }>; applied: false };
+export const MAX_QA_STEPS = 15;
+// AI SDK 6 calls the exact isStepCount stop condition stepCountIs. Keep the
+// instructor's contract name locally while using the compatible SDK export.
+const isStepCount = stepCountIs;
+type QaToolInput = { arguments: Record<string, unknown> };
+type QaTool = Tool<QaToolInput, string>;
+export type AgentRun = { steps: number; maxSteps: 15; findings: AgentFinding[]; observations: Array<{ source: string; tool: string; output?: string; error?: string }>; applied: false };
+export type HumanApprovalHandler = (toolName: string, exactArguments: string) => Promise<boolean>;
 type AvailableTool = { name: string; description?: string | undefined; inputSchema?: unknown };
 type ToolClient = { listTools(): Promise<{ tools: AvailableTool[] }>; callTool(params: { name: string; arguments: Record<string, unknown> }): Promise<{ content?: Array<{ type: string; text?: string }> | undefined; isError?: boolean | undefined }>; close(): Promise<void> };
 type Connector = (target: QAToolTarget) => Promise<ToolClient>;
@@ -44,9 +53,9 @@ function asText(result: { content?: Array<{ type: string; text?: string }> | und
   return (result.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '').join('\n').slice(0, 12000);
 }
 
-export async function runQaAgent(targets: QAToolTarget[], connect: Connector = connectStdio, maxSteps = 20): Promise<AgentRun> {
-  const boundedSteps = Math.min(20, Math.max(0, Math.floor(maxSteps)));
-  const report: AgentRun = { steps: 0, maxSteps: 20, findings: [], observations: [], applied: false };
+export async function runQaAgent(targets: QAToolTarget[], connect: Connector = connectStdio, maxSteps = MAX_QA_STEPS): Promise<AgentRun> {
+  const boundedSteps = Math.min(MAX_QA_STEPS, Math.max(0, Math.floor(maxSteps)));
+  const report: AgentRun = { steps: 0, maxSteps: MAX_QA_STEPS, findings: [], observations: [], applied: false };
   const clients: ToolClient[] = [];
   try {
     for (const target of targets) {
@@ -100,16 +109,17 @@ export async function runQaAgent(targets: QAToolTarget[], connect: Connector = c
 }
 
 /** Model-driven Gemini tool loop. It only exposes read-only MCP tools and never applies generated patches. */
-export async function runGeminiQaAgent(targets: QAToolTarget[], apiKey: string, connect: Connector = connectStdio, maxSteps = 20): Promise<AgentRun> {
+export async function runGeminiQaAgent(targets: QAToolTarget[], apiKey: string, connect: Connector = connectStdio, maxSteps = MAX_QA_STEPS): Promise<AgentRun> {
   if (!apiKey.trim()) throw new Error('GEMINI_API_KEY is required for model-driven QA.');
-  const limit = Math.min(20, Math.max(1, Math.floor(maxSteps)));
-  const report: AgentRun = { steps: 0, maxSteps: 20, findings: [], observations: [], applied: false };
+  const limit = Math.min(MAX_QA_STEPS, Math.max(1, Math.floor(maxSteps)));
+  const report: AgentRun = { steps: 0, maxSteps: MAX_QA_STEPS, findings: [], observations: [], applied: false };
   const clients: ToolClient[] = [];
   const callable = new Map<string, { client: ToolClient; name: string; schema?: unknown }>();
   try {
     for (const target of targets) {
       const client = await connect(target); clients.push(client);
       for (const tool of (await client.listTools()).tools) {
+        if (tool.name === 'propose_a11y_patch') continue;
         const modelName = `m${callable.size}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 64);
         callable.set(modelName, { client, name: tool.name, schema: tool.inputSchema });
       }
@@ -144,6 +154,55 @@ export async function runGeminiQaAgent(targets: QAToolTarget[], apiKey: string, 
       if (report.steps >= limit) break;
       response = await chat.sendMessage({ message: results });
     }
+    return report;
+  } finally { await Promise.all(clients.map((client) => client.close().catch(() => undefined))); }
+}
+
+export function createBoundedToolLoopAgent(model: LanguageModel, tools: Record<string, QaTool>) {
+  return new ToolLoopAgent({
+    model,
+    instructions: 'Use read-only browser and audit tools to inspect the configured site. Report findings supported by tool output. Never attempt source mutations without explicit human approval.',
+    tools,
+    stopWhen: isStepCount(MAX_QA_STEPS),
+  });
+}
+
+/** Vercel AI SDK ToolLoopAgent with an explicit 15-step stop condition. */
+export async function runVercelAiQaAgent(targets: QAToolTarget[], connect: Connector = connectStdio, requestApproval?: HumanApprovalHandler, model?: LanguageModel): Promise<AgentRun> {
+  if (!model && !process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is required for model-driven QA.');
+  const report: AgentRun = { steps: 0, maxSteps: MAX_QA_STEPS, findings: [], observations: [], applied: false };
+  const clients: ToolClient[] = [];
+  try {
+    const definitions: Record<string, QaTool> = {};
+    let waitingForHumanApproval = false;
+    for (const target of targets) {
+      const client = await connect(target);
+      clients.push(client);
+      for (const mcpTool of (await client.listTools()).tools) {
+        const toolName = `${target.label}_${mcpTool.name}`.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 64);
+        definitions[toolName] = tool({
+          description: `${target.label}: ${mcpTool.description ?? mcpTool.name}`,
+          inputSchema: jsonSchema<QaToolInput>({ type: 'object', properties: { arguments: { type: 'object', additionalProperties: true } }, required: ['arguments'], additionalProperties: false }),
+          ...(mcpTool.name === 'propose_a11y_patch' ? { needsApproval: async ({ arguments: toolArgs }) => {
+            const approved = requestApproval ? await requestApproval(mcpTool.name, JSON.stringify(toolArgs)) : false;
+            waitingForHumanApproval = !approved;
+            return !approved;
+          } } : {}),
+          execute: async ({ arguments: toolArgs }) => {
+            const result = await client.callTool({ name: mcpTool.name, arguments: toolArgs });
+            const output = asText(result);
+            report.observations.push({ source: target.label, tool: mcpTool.name, ...(output ? { output } : {}), ...(result.isError ? { error: output || 'Tool reported an error.' } : {}) });
+            return output.slice(0, 12_000);
+          },
+        });
+      }
+    }
+    const agent = createBoundedToolLoopAgent(model ?? openai(process.env.OPENAI_MODEL || 'gpt-4o-mini'), definitions);
+    const result = await agent.generate({ prompt: 'Inspect accessibility, browser console, network and performance. Stop after the available evidence is sufficient.' });
+    report.steps = Math.min(MAX_QA_STEPS, result.steps.length);
+    if (waitingForHumanApproval) report.observations.push({ source: 'vercel-ai-agent', tool: 'approval', error: 'A patch is waiting for explicit human approval; no mutation ran.' });
+    const finalText = result.text.slice(0, 12_000);
+    if (finalText) report.findings.push({ source: 'openai-agent', summary: 'Model QA assessment', suggestedPatch: finalText, requiresHumanApproval: true });
     return report;
   } finally { await Promise.all(clients.map((client) => client.close().catch(() => undefined))); }
 }
